@@ -81,10 +81,18 @@
                     throw new Error("Invalid Response from Proxy");
                 }
                 
-                // Extract the redacted text from the mocked response explanation
-                // The server mocks: "This is a mocked response... I received: \"[REDACTED_TEXT]\""
+                // Extract the redacted text safely
                 const assistantMsg = data.choices[0].message.content;
-                const redactedPart = assistantMsg.split('I received: "')[1].slice(0, -1);
+                let redactedPart = assistantMsg;
+
+                // Try to parse the specific "I received" part if it exists (Mock Mode)
+                const splitMarker = 'I received: "';
+                if (assistantMsg.includes(splitMarker)) {
+                    const parts = assistantMsg.split(splitMarker);
+                    if (parts.length > 1) {
+                        redactedPart = parts[1].replace('"', ''); // Remove trailing quote if present
+                    }
+                }
 
                 document.getElementById('proxyOutput').innerText = redactedPart;
                 document.getElementById('status').style.display = 'block';
