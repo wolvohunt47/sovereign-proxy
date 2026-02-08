@@ -64,14 +64,16 @@ function restorePII(text, map) {
 
 // --- 3. Audit Logger ---
 function logAudit(requestId, userId, leaksBlocked) {
-    if (Object.keys(leaksBlocked).length === 0) return; // Don't log clean requests
+    if (!leaksBlocked || Object.keys(leaksBlocked).length === 0) return; // Don't log clean requests
+
+    const safeUserId = userId ? String(userId) : 'anon';
 
     const entry = {
         timestamp: new Date().toISOString(),
         requestId,
-        userId: userId ? userId.slice(0, 10) : 'anon',
+        userId: safeUserId.slice(0, 10),
         blocked_items: Object.keys(leaksBlocked).length,
-        leak_types: Object.keys(leaksBlocked) // We log the TOKENS, not the real data (Privacy)
+        leak_types: Object.keys(leaksBlocked) 
     };
 
     fs.appendFile(LOG_FILE, JSON.stringify(entry) + '\n', (err) => {
@@ -81,18 +83,38 @@ function logAudit(requestId, userId, leaksBlocked) {
 
 // --- 4. Auth Middleware ---
 const authenticate = async (req, res, next) => {
-    const authHeader = req.headers['authorization'];
-    if (authHeader === 'Bearer test-key') { req.licenseKey = 'test-key'; return next(); }
-    if (!authHeader || !authHeader.startsWith('Bearer ')) return res.status(401).json({ error: 'Missing License Key.' });
-    
-    const licenseKey = authHeader.split(' ')[1];
-    const isValid = await validateLicense(licenseKey);
-    
-    if (isValid) {
-        req.licenseKey = licenseKey;
-        next();
-    } else {
-        res.status(403).json({ error: 'License Key Invalid or Expired.' });
+    try {
+        const authHeader = req.headers['authorization'];
+        
+        // Dev/Test Mode
+        if (authHeader === 'Bearer test-key') { 
+            req.licenseKey = 'test-key'; 
+            return next(); 
+        }
+
+        // Production Mode
+        if (!authHeader || !authHeader.startsWith('Bearer ')) {
+            return res.status(401).json({ error: 'Missing Authorization Header. Format: Bearer <LICENSE_KEY>' });
+        }
+        
+        const parts = authHeader.split(' ');
+        if (parts.length !== 2 || !parts[1]) {
+            return res.status(401).json({ error: 'Malformed Authorization Header. Missing Key.' });
+        }
+
+        const licenseKey = parts[1];
+        const isValid = await validateLicense(licenseKey);
+        
+        if (isValid) {
+            req.licenseKey = licenseKey;
+            next();
+        } else {
+            console.warn(`[Auth] Invalid Key Attempt: ${licenseKey.slice(0, 5)}...`);
+            res.status(403).json({ error: 'License Key Invalid or Expired.' });
+        }
+    } catch (error) {
+        console.error("[Auth] Middleware Error:", error.message);
+        res.status(500).json({ error: "Internal Auth Error" });
     }
 };
 
