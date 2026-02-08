@@ -33,11 +33,11 @@ function redactPII(text) {
     // Helper to replace and store
     const replacer = (regex, type) => {
         redactedText = redactedText.replace(regex, (match) => {
-            // Check if already mapped (deduplication)
             const existingToken = Object.keys(map).find(key => map[key] === match);
             if (existingToken) return existingToken;
 
-            const token = `[${type}_${uuidv4().slice(0, 4)}]`;
+            // Increase UUID length from 4 to 8 for production safety
+            const token = `[${type}_${uuidv4().slice(0, 8)}]`;
             map[token] = match;
             return token;
         });
@@ -148,13 +148,22 @@ app.post('/v1/chat/completions', authenticate, async (req, res) => {
         const openAIKey = req.headers['x-openai-key'] || process.env.OPENAI_API_KEY;
 
         if (openAIKey && openAIKey.startsWith('sk-')) {
-            // REAL CALL
-            const response = await axios.post('https://api.openai.com/v1/chat/completions', {
-                model, messages: cleanMessages, stream: false
-            }, {
-                headers: { 'Authorization': `Bearer ${openAIKey}`, 'Content-Type': 'application/json' }
-            });
-            aiResponseText = response.data.choices[0].message.content;
+            try {
+                // REAL CALL
+                const response = await axios.post('https://api.openai.com/v1/chat/completions', {
+                    model, messages: cleanMessages, stream: false
+                }, {
+                    headers: { 'Authorization': `Bearer ${openAIKey}`, 'Content-Type': 'application/json' }
+                });
+                aiResponseText = response.data.choices[0].message.content;
+            } catch (openaiErr) {
+                // Return actual OpenAI error to user gracefully
+                console.error("[OpenAI] API Error:", openaiErr.response ? openaiErr.response.data : openaiErr.message);
+                return res.status(openaiErr.response ? openaiErr.response.status : 502).json({
+                    error: "Upstream (OpenAI) Error",
+                    details: openaiErr.response ? openaiErr.response.data : openaiErr.message
+                });
+            }
         } else {
             // MOCK CALL (For Demo/Testing)
             aiResponseText = `This is a secure response. I received your message about ${cleanMessages[cleanMessages.length-1].content}. I processed it safely.`;
