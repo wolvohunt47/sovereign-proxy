@@ -61,7 +61,10 @@
             try {
                 const response = await fetch('/v1/chat/completions', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer test-key' 
+                    },
                     body: JSON.stringify({
                         model: "gpt-3.5-turbo",
                         messages: [{ role: "user", content: text }]
@@ -69,6 +72,14 @@
                 });
 
                 const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || "Server Error");
+                }
+                
+                if (!data.choices || !data.choices.length) {
+                    throw new Error("Invalid Response from Proxy");
+                }
                 
                 // Extract the redacted text from the mocked response explanation
                 // The server mocks: "This is a mocked response... I received: \"[REDACTED_TEXT]\""
