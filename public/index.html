@@ -63,7 +63,8 @@
                     method: 'POST',
                     headers: { 
                         'Content-Type': 'application/json',
-                        'Authorization': 'Bearer test-key' 
+                        'Authorization': 'Bearer test-key',
+                        'X-Raw-Output': 'true' // Request Redacted Tokens
                     },
                     body: JSON.stringify({
                         model: "gpt-3.5-turbo",

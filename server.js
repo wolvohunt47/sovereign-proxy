@@ -169,9 +169,14 @@ app.post('/v1/chat/completions', authenticate, async (req, res) => {
             aiResponseText = `This is a secure response. I received your message about ${cleanMessages[cleanMessages.length-1].content}. I processed it safely.`;
         }
 
-        // Step D: Restore PII (Deanonymize)
-        // If the AI said "I sent an email to [EMAIL_123]", we change it back to "I sent an email to bob@example.com"
-        const finalResponseText = restorePII(aiResponseText, redactionMap);
+        // Step D: Restore PII (Deanonymize) - UNLESS "X-Raw-Output" header is present (for Debugging/Demo)
+        let finalResponseText = aiResponseText;
+        if (req.headers['x-raw-output'] !== 'true') {
+            finalResponseText = restorePII(aiResponseText, redactionMap);
+        } else {
+            // In Raw Mode, we append the Redaction Map to the response for visibility
+            console.log(`[${requestId}] Raw Mode Active. Skipping Deanonymization.`);
+        }
 
         // Step E: Send back to User
         const responseBody = {
