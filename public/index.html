@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sovereign Proxy - Live Demo</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 1000px; margin: 0 auto; padding: 20px; background-color: #f5f5f5; }
+        .container { display: flex; gap: 20px; margin-top: 20px; }
+        .box { flex: 1; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); background: white; }
+        .input-box { border: 2px solid #e0e0e0; }
+        .output-box { border: 2px solid #4caf50; background-color: #f9fff9; }
+        textarea { width: 100%; height: 150px; border: 1px solid #ccc; padding: 10px; font-size: 16px; border-radius: 4px; resize: none; }
+        button { background-color: #007bff; color: white; border: none; padding: 12px 24px; font-size: 16px; cursor: pointer; border-radius: 4px; margin-top: 10px; }
+        button:hover { background-color: #0056b3; }
+        h1 { color: #333; text-align: center; }
+        h2 { margin-top: 0; color: #555; }
+        .log-container { margin-top: 30px; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .log-entry { font-family: monospace; padding: 8px; border-bottom: 1px solid #eee; color: #666; }
+        .redacted { background-color: #ffebee; color: #d32f2f; padding: 2px 4px; border-radius: 4px; font-weight: bold; }
+        .status { margin-top: 10px; font-weight: bold; color: #4caf50; display: none; }
+        .loader { display: none; color: #666; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <h1>🔒 Sovereign Proxy Demo</h1>
+    <p style="text-align: center; color: #666;">Type sensitive data (Email, Credit Card, Phone) below to see the proxy sanitization in action.</p>
+
+    <div class="container">
+        <!-- Input Section -->
+        <div class="box input-box">
+            <h2>Your Input (Unsafe)</h2>
+            <textarea id="userInput" placeholder="e.g., Hi, my email is john@example.com and my card is 4111-2222-3333-4444."></textarea>
+            <button onclick="sendRequest()">Send to OpenAI via Proxy</button>
+            <div id="loader" class="loader">Processing...</div>
+        </div>
+
+        <!-- Output Section -->
+        <div class="box output-box">
+            <h2>What OpenAI Receives (Safe)</h2>
+            <div id="proxyOutput" style="white-space: pre-wrap; font-family: monospace; color: #2e7d32;">Running...</div>
+            <div id="status" class="status">✅ PII Redacted Successfully</div>
+        </div>
+    </div>
+
+    <div class="log-container">
+        <h2>audit.log (Live Stream)</h2>
+        <div id="auditLog"></div>
+    </div>
+
+    <script>
+        async function sendRequest() {
+            const text = document.getElementById('userInput').value;
+            if (!text) return;
+
+            document.getElementById('loader').style.display = 'block';
+            document.getElementById('status').style.display = 'none';
+            document.getElementById('proxyOutput').innerText = "Processing...";
+
+            try {
+                const response = await fetch('/v1/chat/completions', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        model: "gpt-3.5-turbo",
+                        messages: [{ role: "user", content: text }]
+                    })
+                });
+
+                const data = await response.json();
+                
+                // Extract the redacted text from the mocked response explanation
+                // The server mocks: "This is a mocked response... I received: \"[REDACTED_TEXT]\""
+                const assistantMsg = data.choices[0].message.content;
+                const redactedPart = assistantMsg.split('I received: "')[1].slice(0, -1);
+
+                document.getElementById('proxyOutput').innerText = redactedPart;
+                document.getElementById('status').style.display = 'block';
+                
+                // Add to Audit Log
+                addToLog(text, redactedPart);
+
+            } catch (error) {
+                document.getElementById('proxyOutput').innerText = "Error: " + error.message;
+            } finally {
+                document.getElementById('loader').style.display = 'none';
+            }
+        }
+
+        function addToLog(original, redacted) {
+            const logDiv = document.getElementById('auditLog');
+            const entry = document.createElement('div');
+            entry.className = 'log-entry';
+            
+            // Highlight diff
+            const timestamp = new Date().toLocaleTimeString();
+            entry.innerHTML = `[${timestamp}] <b>Blocked PII:</b> <span class="redacted">1 Request Sanitized</span>`;
+            
+            logDiv.prepend(entry);
+        }
+    </script>
+
+</body>
+</html>
